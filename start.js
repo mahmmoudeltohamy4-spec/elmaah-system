@@ -2,7 +2,7 @@
 {
 const $=i=>document.getElementById(i),box=$('login'),say=t=>{$('lm').textContent=t}
 const good=/^https:\/\/\S+/.test(ELMAAH.url)&&/^(sb_publishable_|eyJ)/.test(ELMAAH.key)
-let started=false
+let started=false,mode=0,wait,me={},uid
 if(!good){say(/^sb_secret_/.test(ELMAAH.key)?'ده مفتاح سري. امسحه من config.js فورًا واعمل غيره، وحط اللي بيبدأ بـ sb_publishable_':'السيستم لسه مش متوصل. حط بيانات Supabase في ملف config.js');$('lf').hidden=true}
 else{
 const url=ELMAAH.url.trim().replace(/\/+(rest\/v1\/?)?$/,''),sb=supabase.createClient(url,ELMAAH.key.trim())
@@ -26,14 +26,42 @@ function open(){
   sb.channel('elmaah').on('postgres_changes',{event:'*',schema:'public',table:'docs'},p=>{const path=(p.new?.path||p.old?.path||'');all(path.slice(0,path.lastIndexOf('/'))||null)}).subscribe(s=>{if(s==='SUBSCRIBED')all()})
   setInterval(()=>document.hidden||all(),30000);document.addEventListener('visibilitychange',()=>document.hidden||all())
   const a=document.createElement('script');a.src='app.js';document.body.append(a)}
-// السيستم مش هيفتح طول ما التسجيل مفتوح لأي حد
-async function safe(){const r=await fetch(url+'/auth/v1/settings',{headers:{apikey:ELMAAH.key.trim()}});if(!r.ok)throw 0;return(await r.json()).disable_signup===true}
+const tab=n=>{mode=n;document.querySelectorAll('#lt button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.l===n));$('lnl').hidden=!n;$('ln').required=!!n;$('lp').minLength=n?8:0;$('lp').autocomplete=n?'new-password':'current-password';$('lb').textContent=n?'اعمل حساب':'دخول';say('')}
+$('lt').onclick=e=>{const b=e.target.closest('button');if(b)tab(+b.dataset.l)}
+const form=on=>{$('lf').hidden=$('lt').hidden=!on;$('lo').hidden=on}
+// كل حساب جديد بيستنى موافقة المسؤول، والحماية نفسها في قاعدة البيانات
 async function enter(){
-  try{if(!await safe()){say('التسجيل مفتوح لأي حد. من Supabase اقفل Allow new users to sign up، وبعدها حدّث الصفحة');return}open()}
-  catch{say('مش قادرين نوصل لـ Supabase. راجع النت وبيانات config.js، واتأكد إن المشروع مش متوقف')}}
+  clearTimeout(wait);const{data,error}=await sb.rpc('request_access')
+  if(error){form(false);say(error.code==='PGRST202'?'فاضل خطوة: شغّل setup.sql في Supabase، وبعدها حدّث الصفحة':'مش قادرين نوصل للسيستم. راجع النت، واتأكد إن مشروع Supabase مش متوقف');return}
+  me=data;if(!data.ok){form(false);say('حسابك اتعمل، ومستني موافقة المسؤول. الصفحة هتفتح لوحدها أول ما يوافق.');wait=setTimeout(enter,10000);return}
+  uid=(await sb.auth.getSession()).data.session?.user.id;await link();open();if(me.admin)admin()
+  setInterval(async()=>{const r=await sb.rpc('request_access');if(r.data&&!r.data.ok)location.reload()},60000)}
+// يربط الحساب باسمه في صفحة الفريق
+const norm=t=>String(t||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/\s+/g,' ').trim()
+async function link(){try{
+  const{data}=await sb.from('docs').select('path,data').eq('col','members');if(!data)return
+  let m=data.find(x=>x.data.uid===uid);const n=norm(me.name)
+  if(!m&&n){const free=data.filter(x=>!x.data.uid),same=free.filter(x=>norm(x.data.name)===n),near=free.filter(x=>{const a=norm(x.data.name);return a.startsWith(n+' ')||n.startsWith(a+' ')});m=same.length===1?same[0]:!same.length&&near.length===1?near[0]:null
+    if(m)await sb.rpc('merge_doc',{p:m.path,patch:{uid}});else{m={path:'members/'+uid};await sb.from('docs').upsert({path:m.path,col:'members',data:{name:me.name,role:'',at:Date.now(),uid}})}}
+  if(m)localStorage.setItem('elmaah-me',m.path.slice(8))}catch{}}
+// طلبات الدخول، للمسؤول بس
+function admin(){
+  const top=document.createElement('div'),ppl=document.createElement('div');top.className=ppl.className='panel';ppl.id='ppl';top.hidden=true
+  $('note').after(top);$('v-team').append(ppl);let last=''
+  const row=(x,bs)=>{const r=document.createElement('div'),t=document.createElement('div'),b=document.createElement('b'),e=document.createElement('div');r.className='rq';b.textContent=x.name||x.email;e.textContent=x.email;e.className='sm mute';t.append(b,e);r.append(t)
+    for(const[l,c,ok,sure]of bs){const k=document.createElement('button');k.textContent=l;k.className=c;k.onclick=async()=>{if(sure&&!k.dataset.y){k.dataset.y=1;k.textContent='متأكد؟';setTimeout(()=>{k.textContent=l;delete k.dataset.y},4000);return}k.disabled=true;await sb.rpc('set_access',{p_user:x.user_id,p_ok:ok});last='';draw()};r.append(k)}return r}
+  const head=t=>{const h=document.createElement('h2');h.textContent=t;return h}
+  async function draw(){const{data}=await sb.from('access').select('user_id,email,name,ok,admin').order('created_at');if(!data)return;const k=JSON.stringify(data);if(k===last)return;last=k
+    const p=data.filter(x=>!x.ok);top.hidden=!p.length;top.replaceChildren(head('طلبات دخول جديدة'),...p.map(x=>row(x,[['موافقة','pri',true],['رفض','sec',false]])))
+    ppl.replaceChildren(head('مين يقدر يدخل السيستم'),...data.filter(x=>x.ok).map(x=>row(x,x.admin?[]:[['إلغاء الدخول','sec',false,true]])))}
+  draw();setInterval(()=>document.hidden||draw(),15000)}
 $('lf').onsubmit=async e=>{e.preventDefault();$('lb').disabled=true;say('')
-  const{error}=await sb.auth.signInWithPassword({email:$('le').value.trim(),password:$('lp').value});$('lb').disabled=false
-  if(error)say(error.code==='invalid_credentials'?'الإيميل أو الباسورد غلط':error.code==='email_not_confirmed'?'الحساب لسه مش متفعّل. فعّله من Supabase':'الدخول منفعش. راجع النت وجرّب تاني');else{$('lp').value='';enter()}}
+  const email=$('le').value.trim(),password=$('lp').value,name=$('ln').value.trim()
+  const{data,error}=mode?await sb.auth.signUp({email,password,options:{data:{name}}}):await sb.auth.signInWithPassword({email,password});$('lb').disabled=false
+  if(error)say({invalid_credentials:'الإيميل أو الباسورد غلط. لو أول مرة، دوس «حساب جديد»',email_not_confirmed:'الحساب لسه مش متفعّل. كلّم المسؤول',user_already_exists:'الإيميل ده ليه حساب. دوس «دخول»',signup_disabled:'التسجيل مقفول دلوقتي. كلّم المسؤول',weak_password:'الباسورد ضعيف. خليه 8 حروف أو أكتر',email_address_invalid:'الإيميل مش صحيح',over_request_rate_limit:'محاولات كتير. استنى شوية وجرّب تاني'}[error.code]||'منفعش. راجع النت وجرّب تاني')
+  else if(!data.session)say('الحساب محتاج تفعيل. كلّم المسؤول')
+  else{$('lp').value='';enter()}}
+$('lo').onclick=()=>$('out').click()
 $('out').onclick=async()=>{await sb.auth.signOut({scope:'local'});location.reload()}
 $('pwB').onclick=()=>{$('pwF').reset();$('pwM').textContent='';$('dP').showModal()}
 $('pwX').onclick=()=>$('dP').close()

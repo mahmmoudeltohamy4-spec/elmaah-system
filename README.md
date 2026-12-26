@@ -4,9 +4,9 @@
 
 ## 1. البيانات (Supabase)
 1. اعمل حساب على supabase.com ومشروع جديد، واحتفظ بباسورد قاعدة البيانات عندك.
-2. افتح SQL Editor، وانسخ فيه ملف `setup.sql` كله، ودوس Run.
-3. من Authentication ثم Sign In / Providers اقفل **Allow new users to sign up** واحفظ. السيستم مش هيفتح قبل الخطوة دي.
-4. من Authentication ثم Users دوس Add user، واعمل حساب لكل واحد في الفريق وعلّم على Auto Confirm User.
+2. من Authentication ثم Users اعمل حساب المسؤول (Add user، مع Auto Confirm User).
+3. افتح SQL Editor، وانسخ فيه ملف `setup.sql` كله، ودوس Run. إيميل المسؤول مكتوب جواه.
+4. من Authentication ثم Sign In / Providers شغّل **Allow new users to sign up**، واقفل **Confirm email**، واحفظ.
 5. من زرار Connect أو Settings ثم API Keys، انسخ Project URL وPublishable key.
 
 ## 2. التوصيل
@@ -19,8 +19,11 @@
 3. Settings ثم Pages، واختار Deploy from a branch ثم main ثم root، واحفظ.
 4. اللينك: `https://اسم-حسابك.github.io/elmaah-system/`
 
+## موظف جديد
+يفتح اللينك ويدوس «حساب جديد». الطلب بيظهر للمسؤول جوه السيستم، ومش بيشوف أي بيانات قبل الموافقة.
+
 ## حد ساب الشركة
-امسح حسابه من Authentication ثم Users.
+من صفحة الفريق، تحت «مين يقدر يدخل السيستم»، دوس «إلغاء الدخول».
 
 ## الملفات
 - `index.html` الشكل، `app.js` السيستم، `start.js` الدخول والتوصيل بـ Supabase
