@@ -25,7 +25,7 @@ async function load(s){
 const all=c=>subs.forEach(s=>(!c||s.col===c)&&load(s))
 const query=(col,lim)=>({orderBy:()=>query(col,lim),limit:n=>query(col,n),onSnapshot(next,err){const s={col,lim,next,err};subs.add(s);load(s);return()=>{s.dead=true;subs.delete(s)}}})
 const doc=path=>{const col=path.slice(0,path.lastIndexOf('/')),ok=r=>{if(r.error)throw bad(r.error);all(col);return r.data}
-  return{set:async data=>void ok(await sb.from('docs').upsert({path,col,data})),update:async patch=>{if(ok(await sb.rpc('merge_doc',{p:path,patch}))===false)throw{code:'unavailable'}},delete:async()=>void ok(await sb.from('docs').delete().eq('path',path))}}
+  return{set:async data=>{ok(await sb.from('docs').upsert({path,col,data}));if(col==='log'&&data.to?.length)fn('log',{id:path.slice(4)})},update:async patch=>{if(ok(await sb.rpc('merge_doc',{p:path,patch}))===false)throw{code:'unavailable'}},delete:async()=>void ok(await sb.from('docs').delete().eq('path',path))}}
 window.claude={use:async n=>n==='db'?{collection:c=>query(c),doc}:null}
 
 function open(){
@@ -41,7 +41,7 @@ async function enter(){
   clearTimeout(wait);const{data,error}=await sb.rpc('request_access')
   if(error){form(false);say(error.code==='PGRST202'?'فاضل خطوة: شغّل setup.sql في Supabase، وبعدها حدّث الصفحة':'مش قادرين نوصل للسيستم. راجع النت، واتأكد إن مشروع Supabase مش متوقف');return}
   me=data;if(!data.ok){form(false);say('حسابك اتعمل، ومستني موافقة المسؤول. الصفحة هتفتح لوحدها أول ما يوافق.');wait=setTimeout(enter,10000);return}
-  uid=(await sb.auth.getSession()).data.session?.user.id;if(!await link())return;open();$('me').disabled=true;if(me.admin){admin();tidy()}
+  uid=(await sb.auth.getSession()).data.session?.user.id;if(!await link())return;open();$('me').disabled=true;if(me.admin){admin();tidy()}push()
   setInterval(async()=>{const r=await sb.rpc('request_access');if(r.data&&!r.data.ok)return location.reload();const m=(await cards())?.find(x=>x.data.uid===uid);if(m&&m.path!==card)location.reload()},60000)}
 // كل حساب مربوط بكارت واحد من صفحة الفريق، ومفيش كروت بتتعمل لوحدها
 const norm=t=>String(t||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/\s+/g,' ').trim(),OWNER='members/my56keequk9x8v'
@@ -70,6 +70,35 @@ async function tidy(){try{if(localStorage.getItem('elmaah-fix1'))return
   const{data}=await sb.from('docs').select('path,data,created_at').in('col',['chat','log','tasks','members']);const now=Date.now()
   for(const r of data||[]){const c=Date.parse(r.created_at),x={};if(r.data.at>c+600000&&c<now+60000)x.at=c;if(r.data.doneAt>now+600000)x.doneAt=now;if(Object.keys(x).length)await patch(r.path,x)}
   localStorage.setItem('elmaah-fix1','1');all(null)}catch{}}
+// إشعارات الموبايل
+async function fn(a,x){try{const t=(await sb.auth.getSession()).data.session?.access_token,r=await fetch(url+'/functions/v1/notify',{method:'POST',keepalive:true,headers:{'content-type':'application/json',apikey:ELMAAH.key.trim(),authorization:'Bearer '+t},body:JSON.stringify({a,...x})});return r.ok?await r.json():null}catch{return null}}
+const bytes=k=>Uint8Array.from(atob(k.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))
+let sub=null
+async function push(){
+  const can='serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window,ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1
+  let key=null,off=false;try{off=!!localStorage.getItem('elmaah-push-off')}catch{}
+  const show=(t,b)=>{$('pbT').textContent=t;$('pbB').hidden=!b;$('pbB').textContent=b||''}
+  if(!can){const t=ios?'عشان المهام توصلك على الآيفون: افتح اللينك في Safari، ودوس مشاركة، ثم «إضافة إلى الشاشة الرئيسية». بعدها افتح السيستم من الأيقونة وفعّل الإشعارات.':'المتصفح ده مش بيدعم إشعارات الموبايل. افتح السيستم من Chrome.';show(t);if(ios&&!off){$('psT').textContent=t;$('psB').hidden=true;$('psX').textContent='تمام';$('ps').hidden=false;$('psX').onclick=hide}return}
+  navigator.serviceWorker.addEventListener('message',e=>{if(e.data==='bell')$('bell').click()})
+  function hide(){$('ps').hidden=true;try{localStorage.setItem('elmaah-push-off','1')}catch{}}
+  const save=async()=>{const j=sub.toJSON();return!(await sb.rpc('save_push',{p_endpoint:j.endpoint,p_keys:{p256dh:j.keys.p256dh,auth:j.keys.auth}})).error}
+  const on=()=>{$('ps').hidden=true;show('الإشعارات شغالة على الجهاز ده.','جرّب إشعار');$('pbB').onclick=async()=>{$('pbB').disabled=true;const r=await fn('test');show(r?.sent?'بعتنا إشعار تجربة. لو مظهرش، راجع إشعارات المتصفح في إعدادات الجهاز.':'الإشعار متبعتش. حدّث الصفحة وجرّب تاني.','جرّب إشعار');$('pbB').disabled=false}}
+  const denied=()=>{$('ps').hidden=true;show('الإشعارات مقفولة على الجهاز ده. افتحها من إعدادات الموقع في المتصفح، وبعدها حدّث الصفحة.')}
+  const enable=async()=>{
+    $('psB').disabled=$('pbB').disabled=true
+    try{if(await Notification.requestPermission()!=='granted')return denied()
+      await navigator.serviceWorker.register('sw.js');const r=await navigator.serviceWorker.ready;sub=await r.pushManager.getSubscription()
+      if(sub&&b64(sub.options.applicationServerKey)!==key){await sub.unsubscribe();sub=null}
+      sub??=await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes(key)})
+      if(!await save())throw 0;on();fn('test')}
+    catch{show('التفعيل منفعش. راجع النت وجرّب تاني.','فعّل الإشعارات');$('psT').textContent='التفعيل منفعش. راجع النت وجرّب تاني.'}
+    finally{$('psB').disabled=$('pbB').disabled=false}}
+  const b64=b=>b?btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''):''
+  if(Notification.permission==='denied')return denied()
+  key=(await fn('key'))?.key;if(!key){show('إشعارات الموبايل لسه مش متفعّلة في السيستم.');return}
+  if(Notification.permission==='granted'){try{sub=await(await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription()}catch{}if(sub&&b64(sub.options.applicationServerKey)===key&&await save())return on()}
+  $('psB').onclick=$('pbB').onclick=enable;$('psX').onclick=hide;show('خلّي المهام الجديدة توصلك على الجهاز ده.','فعّل الإشعارات')
+  if(!off){$('psT').textContent='خلّي المهام الجديدة توصلك على موبايلك، حتى والسيستم مقفول.';$('ps').hidden=false}}
 // طلبات الدخول، للمسؤول بس
 function admin(){
   const top=document.createElement('div'),ppl=document.createElement('div');top.className=ppl.className='panel';ppl.id='ppl';top.hidden=true
@@ -90,7 +119,7 @@ $('lf').onsubmit=async e=>{e.preventDefault();$('lb').disabled=true;say('')
   else if(!data.session)say('الحساب محتاج تفعيل. كلّم المسؤول')
   else{$('lp').value='';enter()}}
 $('lo').onclick=()=>$('out').click()
-$('out').onclick=async()=>{await sb.auth.signOut({scope:'local'});location.reload()}
+$('out').onclick=async()=>{if(sub)try{await sb.rpc('drop_push',{p_endpoint:sub.endpoint});await sub.unsubscribe()}catch{}await sb.auth.signOut({scope:'local'});location.reload()}
 $('pwB').onclick=()=>{$('pwF').reset();$('pwM').textContent='';$('dP').showModal()}
 $('pwX').onclick=()=>$('dP').close()
 $('pwF').onsubmit=async e=>{e.preventDefault();const{error}=await sb.auth.updateUser({password:$('pw').value});if(error)$('pwM').textContent=error.code==='weak_password'?'الباسورد ضعيف. خليه أطول':error.code==='same_password'?'ده نفس الباسورد الحالي':'الباسورد متغيرش. اخرج وادخل تاني وجرّب';else $('dP').close()}

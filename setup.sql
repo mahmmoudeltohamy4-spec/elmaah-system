@@ -85,4 +85,34 @@ drop policy if exists team_all on public.docs;
 create policy team_all on public.docs for all to authenticated
   using ((select public.is_member())) with check ((select public.is_member()));
 
+-- إشعارات الموبايل
+create table if not exists public.push_subs (
+  endpoint text primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  keys jsonb not null,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.push_keys (id int primary key, data jsonb not null);
+alter table public.push_subs enable row level security;
+alter table public.push_keys enable row level security;
+revoke all on public.push_subs, public.push_keys from anon, authenticated;
+grant select, insert, update, delete on public.push_subs, public.push_keys to service_role;
+grant select on public.docs, public.access to service_role;
+
+create or replace function public.save_push(p_endpoint text, p_keys jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_member() then raise exception 'members only' using errcode = '42501'; end if;
+  if p_endpoint !~ '^https://' or length(p_endpoint) > 1000 or length(p_keys::text) > 500 then raise exception 'bad subscription'; end if;
+  insert into public.push_subs (endpoint, user_id, keys) values (p_endpoint, auth.uid(), p_keys)
+  on conflict (endpoint) do update set user_id = excluded.user_id, keys = excluded.keys;
+  delete from public.push_subs where endpoint in (
+    select endpoint from public.push_subs where user_id = auth.uid() order by created_at desc offset 10);
+end $$;
+create or replace function public.drop_push(p_endpoint text) returns void
+language sql security definer set search_path = '' as $$
+  delete from public.push_subs where endpoint = p_endpoint and user_id = auth.uid() $$;
+revoke all on function public.save_push(text, jsonb), public.drop_push(text) from public, anon;
+grant execute on function public.save_push(text, jsonb), public.drop_push(text) to authenticated;
+
 select email, ok, admin from public.access;
