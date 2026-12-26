@@ -33,7 +33,8 @@ function open(){
   sb.channel('elmaah').on('postgres_changes',{event:'*',schema:'public',table:'docs'},p=>{const path=(p.new?.path||p.old?.path||'');all(path.slice(0,path.lastIndexOf('/'))||null)}).subscribe(s=>{if(s==='SUBSCRIBED')all()})
   setInterval(()=>document.hidden||all(),30000);document.addEventListener('visibilitychange',()=>document.hidden||all())
   const a=document.createElement('script');a.src='app.js?v=3';document.body.append(a)}
-const tab=n=>{mode=n;document.querySelectorAll('#lt button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.l===n));$('lnl').hidden=!n;$('ln').required=!!n;$('lp').minLength=n?8:0;$('lp').autocomplete=n?'new-password':'current-password';$('lb').textContent=n?'اعمل حساب':'دخول';say('')}
+const fg=document.createElement('button');fg.type='button';fg.className='mute sm';fg.textContent='نسيت الباسورد؟';fg.onclick=()=>say('ابعت لمحمود على واتساب، وهيبعتلك باسورد جديد تدخل بيه.');$('lf').append(fg)
+const tab=n=>{mode=n;document.querySelectorAll('#lt button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.l===n));$('lnl').hidden=!n;$('ln').required=!!n;$('lp').minLength=n?8:0;$('lp').autocomplete=n?'new-password':'current-password';$('lb').textContent=n?'اعمل حساب':'دخول';fg.hidden=!!n;say('')}
 $('lt').onclick=e=>{const b=e.target.closest('button');if(b)tab(+b.dataset.l)}
 const form=on=>{$('lf').hidden=$('lt').hidden=!on;$('lo').hidden=on}
 // كل حساب جديد بيستنى موافقة المسؤول، والحماية نفسها في قاعدة البيانات
@@ -41,7 +42,7 @@ async function enter(){
   clearTimeout(wait);const{data,error}=await sb.rpc('request_access')
   if(error){form(false);say(error.code==='PGRST202'?'فاضل خطوة: شغّل setup.sql في Supabase، وبعدها حدّث الصفحة':'مش قادرين نوصل للسيستم. راجع النت، واتأكد إن مشروع Supabase مش متوقف');return}
   me=data;if(!data.ok){form(false);say('حسابك اتعمل، ومستني موافقة المسؤول. الصفحة هتفتح لوحدها أول ما يوافق.');wait=setTimeout(enter,10000);return}
-  uid=(await sb.auth.getSession()).data.session?.user.id;if(!await link())return;open();$('me').disabled=true;if(me.admin){admin();tidy()}push()
+  uid=(await sb.auth.getSession()).data.session?.user.id;if(!await link())return;open();$('me').disabled=true;if(me.admin){admin();backup();tidy()}push();temp()
   setInterval(async()=>{const r=await sb.rpc('request_access');if(r.data&&!r.data.ok)return location.reload();const m=(await cards())?.find(x=>x.data.uid===uid);if(m&&m.path!==card)location.reload()},60000)}
 // كل حساب مربوط بكارت واحد من صفحة الفريق، ومفيش كروت بتتعمل لوحدها
 const norm=t=>String(t||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/\s+/g,' ').trim(),OWNER='members/my56keequk9x8v'
@@ -99,6 +100,32 @@ async function push(){
   if(Notification.permission==='granted'){try{sub=await(await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription()}catch{}if(sub&&b64(sub.options.applicationServerKey)===key&&await save())return on()}
   $('psB').onclick=$('pbB').onclick=enable;$('psX').onclick=hide;show('خلّي المهام الجديدة توصلك على الجهاز ده.','فعّل الإشعارات')
   if(!off){$('psT').textContent='خلّي المهام الجديدة توصلك على موبايلك، حتى والسيستم مقفول.';$('ps').hidden=false}}
+// اللي دخل بباسورد مؤقت بيتطلب منه يغيّره
+async function temp(){const u=(await sb.auth.getUser()).data?.user;if(!u?.user_metadata?.temp)return;$('pwF').reset();$('pwM').textContent='ده باسورد مؤقت. اختار باسورد جديد تفتكره.';$('dP').showModal()}
+const el=(t,x,c)=>{const e=document.createElement(t);if(x)e.textContent=x;if(c)e.className=c;return e}
+async function newPass(x){
+  const{data:p,error}=await sb.rpc('new_pass',{p_user:x.user_id}),d=el('dialog'),f=el('div','','end'),c=el('button','تمام','sec');d.setAttribute('aria-label','باسورد جديد');d.style.cssText='width:min(440px,calc(100vw - 24px))'
+  c.onclick=()=>d.close();d.onclose=()=>d.remove()
+  if(error)d.append(el('h2','الباسورد متغيرش'),el('p',error.code==='PGRST202'?'فاضل خطوة: شغّل كود الباسورد في Supabase، وجرّب تاني.':'راجع النت وجرّب تاني.','mute'))
+  else{const m=`باسوردك الجديد على سيستم إلماح:\n${p}\n\nالإيميل: ${x.email}\n${location.href.split(/[?#]/)[0]}\n\nأول ما تدخل، اختار باسورد جديد تفتكره.`,b=el('button','انسخ الرسالة','pri'),t=el('p',p);t.dir='ltr';t.style.cssText='font-size:24px;font-weight:600;text-align:center;background:var(--bg);border-radius:12px;padding:12px;user-select:all;overflow-wrap:anywhere'
+    b.onclick=async()=>{try{await navigator.clipboard.writeText(m);b.textContent='اتنسخت'}catch{b.textContent='انسخ الباسورد بإيدك'}};f.append(b)
+    d.append(el('h2','باسورد جديد لـ '+(x.name||x.email)),t,el('p','ابعتهوله على الخاص. مش هيظهر تاني بعد ما تقفل.','mute sm'))}
+  f.append(c);d.append(f);[...d.children].slice(1).forEach(e=>e.style.marginTop='14px');document.body.append(d);d.showModal()}
+// نسخة احتياطية: تنزيل كل البيانات، ورجوع اللي اتمسح من غير ما يلمس الموجود
+async function backup(){
+  const box=el('div','','panel'),h=el('h2','نسخة احتياطية'),t=el('p','','mute'),a=el('div','','end'),dl=el('button','نزّل نسخة','pri'),up=el('button','رجّع اللي اتمسح','sec'),inp=el('input');inp.type='file';inp.accept='.json,application/json';inp.hidden=true;box.id='bk';box.style.marginTop='20px';a.style.marginTop='14px'
+  a.append(dl,up,inp);box.append(h,t,a);$('v-team').append(box);t.setAttribute('role','status')
+  const every=async sel=>{let L=[];for(let i=0;;i+=1000){const{data,error}=await sb.from('docs').select(sel).order('path').range(i,i+999);if(error)throw error;L=L.concat(data);if(data.length<1000)return L}}
+  const last=()=>{let v=0;try{v=+localStorage.getItem('elmaah-bk')}catch{}const d=Math.floor((Date.now()-v)/864e5);t.textContent=!v?'لسه منزّلتش نسخة من الجهاز ده. نزّل واحدة كل أسبوع واحتفظ بيها في Drive.':(d<1?'آخر نسخة نزّلتها النهارده.':d===1?'آخر نسخة نزّلتها من يوم.':`آخر نسخة نزّلتها من ${d} يوم.`)+(d>=7?' نزّل واحدة جديدة.':'')};last()
+  dl.onclick=async()=>{dl.disabled=true;try{const docs=await every('path,col,data,created_at'),u=URL.createObjectURL(new Blob([JSON.stringify({elmaah:1,at:new Date().toISOString(),docs})],{type:'application/json'})),k=el('a');k.href=u;k.download=`elmaah-backup-${new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Cairo'})}.json`;document.body.append(k);k.click();k.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);try{localStorage.setItem('elmaah-bk',Date.now())}catch{}last()}catch{t.textContent='النسخة منزلتش. راجع النت وجرّب تاني.'}dl.disabled=false}
+  let miss=null;const calm=()=>{miss=null;up.textContent='رجّع اللي اتمسح'}
+  up.onclick=async()=>{if(!miss){inp.value='';return inp.click()}
+    const L=miss;up.disabled=true;let n=0;try{for(let i=0;i<L.length;i+=200){const{error}=await sb.from('docs').upsert(L.slice(i,i+200),{onConflict:'path',ignoreDuplicates:true});if(error)throw error;n+=Math.min(200,L.length-i)}t.textContent='تمام، كله رجع.'}catch{t.textContent=`رجع ${n} من ${L.length}. اختار الملف تاني عشان نكمّل.`}calm();up.disabled=false;all(null)}
+  inp.onchange=async()=>{const f=inp.files[0];if(!f)return;calm();let L;try{const j=JSON.parse(await f.text());if(j.elmaah!==1)throw 0;L=j.docs.filter(x=>typeof x.path==='string'&&x.path.slice(0,x.path.lastIndexOf('/'))===x.col&&x.data&&typeof x.data==='object')}catch{t.textContent='الملف ده مش نسخة من السيستم.';return}
+    try{const now=await every('path,data'),have=new Set(now.map(x=>x.path)),used=new Set(now.map(x=>x.data.uid).filter(Boolean));L=L.filter(x=>!have.has(x.path)).map(({path,col,data,created_at})=>({path,col,data:data.uid&&used.has(data.uid)?{...data,uid:null}:data,created_at}))}catch{t.textContent='مش قادرين نراجع البيانات. راجع النت وجرّب تاني.';return}
+    if(!L.length){t.textContent='مفيش حاجة ناقصة. كل اللي في النسخة موجود.';return}
+    const c=k=>L.filter(x=>x.col===k).length,o=[['مهام',c('tasks')],['عملاء',c('clients')],['أعضاء',c('members')],['رسايل',c('chat')]].filter(x=>x[1]),r=L.length-o.reduce((q,x)=>q+x[1],0);if(r)o.push(['ملاحظات وسجل',r])
+    miss=L;t.textContent='اللي في النسخة ومش موجود دلوقتي: '+o.map(x=>x[0]+' '+x[1]).join('، ')+'. ده ممكن يشمل حاجات مسحتوها بقصد. الموجود مش هيتغير.';up.textContent='أيوه، رجّعهم'}}
 // طلبات الدخول، للمسؤول بس
 function admin(){
   const top=document.createElement('div'),ppl=document.createElement('div');top.className=ppl.className='panel';ppl.id='ppl';top.hidden=true
@@ -110,7 +137,9 @@ function admin(){
     const p=data.filter(x=>!x.ok);top.hidden=!p.length;top.replaceChildren(head('طلبات دخول جديدة'),...p.map(x=>row(x,[['موافقة','pri',true],['رفض','sec',false]])))
     ppl.replaceChildren(head('مين يقدر يدخل السيستم'),...data.filter(x=>x.ok).map(x=>{const r=row(x,x.admin?[]:[['إلغاء الدخول','sec',false,true]]),c=L.find(m=>m.data.uid===x.user_id),s=document.createElement('select');s.setAttribute('aria-label','كارت '+(x.name||x.email));s.style.width='190px'
       if(c)s.add(new Option(c.data.name,c.path));else s.add(new Option('لسه مختارش اسمه',''));L.filter(m=>!m.data.uid).forEach(m=>s.add(new Option(m.data.name,m.path)))
-      s.onchange=async()=>{const v=s.value;s.disabled=true;s.blur();await relink(x.user_id,v);if(x.admin)return location.reload();last='';draw()};r.children[0].after(s);return r}))}
+      s.onchange=async()=>{const v=s.value;s.disabled=true;s.blur();await relink(x.user_id,v);if(x.admin)return location.reload();last='';draw()};r.children[0].after(s)
+      if(!x.admin){const n=el('button','باسورد جديد','sec');n.onclick=async()=>{if(!n.dataset.y){n.dataset.y=1;n.textContent='متأكد؟';setTimeout(()=>{n.textContent='باسورد جديد';delete n.dataset.y},4000);return}n.disabled=true;await newPass(x);n.disabled=false};s.after(n)}
+      return r}))}
   draw();setInterval(()=>document.hidden||draw(),15000)}
 $('lf').onsubmit=async e=>{e.preventDefault();$('lb').disabled=true;say('')
   const email=$('le').value.trim(),password=$('lp').value,name=$('ln').value.trim()
@@ -122,7 +151,7 @@ $('lo').onclick=()=>$('out').click()
 $('out').onclick=async()=>{if(sub)try{await sb.rpc('drop_push',{p_endpoint:sub.endpoint});await sub.unsubscribe()}catch{}await sb.auth.signOut({scope:'local'});location.reload()}
 $('pwB').onclick=()=>{$('pwF').reset();$('pwM').textContent='';$('dP').showModal()}
 $('pwX').onclick=()=>$('dP').close()
-$('pwF').onsubmit=async e=>{e.preventDefault();const{error}=await sb.auth.updateUser({password:$('pw').value});if(error)$('pwM').textContent=error.code==='weak_password'?'الباسورد ضعيف. خليه أطول':error.code==='same_password'?'ده نفس الباسورد الحالي':'الباسورد متغيرش. اخرج وادخل تاني وجرّب';else $('dP').close()}
+$('pwF').onsubmit=async e=>{e.preventDefault();const{error}=await sb.auth.updateUser({password:$('pw').value,data:{temp:false}});if(error)$('pwM').textContent=error.code==='weak_password'?'الباسورد ضعيف. خليه أطول':error.code==='same_password'?'ده نفس الباسورد الحالي':'الباسورد متغيرش. اخرج وادخل تاني وجرّب';else $('dP').close()}
 sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'&&started)location.reload()})
 sb.auth.getSession().then(({data})=>{if(data.session)enter()})
 }
