@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>سيستم إلماح</title>
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="icon.png">
+<style>
+@font-face{font-family:Plex;font-weight:400;src:url(plex400.woff2);font-display:swap}
+@font-face{font-family:Plex;font-weight:500;src:url(plex500.woff2);font-display:swap}
+@font-face{font-family:Plex;font-weight:600;src:url(plex600.woff2);font-display:swap}
+@font-face{font-family:Plex;font-weight:700;src:url(plex700.woff2);font-display:swap}
+:root{color-scheme:dark;--bg:#09082a;--side:#0e0c3a;--card:#15134a;--up:#201d62;--line:#2c2977;--ink:#f3f5ff;--mute:#aeb3e6;--blue:#4540f0;--sky:#82b4f8;--ice:#c5e6fb;--red:#ff8088;--s1:linear-gradient(90deg,#c5e6fb,#7b6cf5);--s2:linear-gradient(90deg,#82b4f8,#4540f0);--s3:linear-gradient(90deg,#3c74f4,#351be9)}
+*{box-sizing:border-box;min-width:0}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.6 Plex,'IBM Plex Sans Arabic',Tahoma,sans-serif;overflow-x:clip}
+h1,h2,h3,p{margin:0}h1{font-size:32px;line-height:1.25;font-weight:700}h2{font-size:20px;font-weight:600}h3{font-size:16px;font-weight:600;line-height:1.45}
+button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none;min-height:44px;border-radius:12px;padding:0 14px}
+input,select,textarea{width:100%;min-height:44px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+:focus-visible{outline:2px solid var(--ice);outline-offset:2px}::placeholder{color:var(--mute);opacity:.8}[hidden]{display:none!important}
+.pri{background:var(--blue);color:#fff;font-weight:600;padding:0 20px}.pri:hover{background:#5a55ff}.sec{background:var(--up)}.sec:hover{background:var(--line)}
+.mute{color:var(--mute)}.sm{font-size:14px}.red{color:var(--red)}.panel{background:var(--card);border-radius:18px;padding:20px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+button{transition:background .2s,color .2s,transform .2s cubic-bezier(.3,1.6,.5,1)}button:active{transform:scale(.96)}
+@keyframes rise{from{opacity:0;transform:translateY(18px)}}@keyframes strip{from{opacity:0;clip-path:inset(0 0 0 100%);transform:translateX(70px)}to{clip-path:inset(0)}}@keyframes grow{from{width:0}}@keyframes pop{from{opacity:0;transform:translateY(26px) scale(.96)}}
+@keyframes load{0%,100%{transform:translateX(0);opacity:1}50%{transform:translateX(-16px);opacity:.45}}@keyframes sweep{0%{transform:translateX(110vw)}45%,58%{transform:none}100%{transform:translateX(-110vw)}}@keyframes ring{20%,60%{transform:rotate(14deg)}40%,80%{transform:rotate(-14deg)}}
+</style>
+</head>
+<body>
+<style>
+.app{display:grid;grid-template-columns:236px minmax(0,1fr);min-height:100%}
+aside{background:var(--side);padding:24px 14px;display:flex;flex-direction:column;gap:24px;position:sticky;top:0;height:100vh}
+aside>img{width:104px;margin:0 auto}
+nav{display:grid;gap:4px;position:relative}.ind{position:absolute;top:0;left:0;background:var(--up);border-radius:12px;transition:transform .45s cubic-bezier(.3,1.35,.4,1),width .3s,height .3s}nav button{position:relative}nav button{display:flex;align-items:center;gap:12px;text-align:start;color:var(--mute);font-weight:500;width:100%}
+nav button:hover{background:var(--card);color:var(--ink)}nav button[aria-current=page]{color:#fff;background:none}
+nav svg{width:21px;height:21px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+nav button[aria-current=page] svg{stroke:var(--sky)}
+.who{margin-top:auto}.who label{display:block;margin-bottom:6px}
+main{padding:28px clamp(16px,3vw,40px) 60px;display:grid;gap:24px;align-content:start}
+.top{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between}
+.acts{display:flex;gap:10px;align-items:center}.acts .sec{display:flex;align-items:center;gap:8px}.acts svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#bell{position:relative}#bell b{position:absolute;top:-6px;inset-inline-start:-6px;background:var(--red);color:#23060a;border-radius:20px;min-width:23px;padding:0 6px;font-size:13px;line-height:23px;text-align:center}#bell.ring svg{animation:ring .7s}
+#load{display:grid;gap:9px;place-content:center;min-height:50vh}#load i{width:120px;height:32px;border-radius:32px 0;animation:load 1.3s cubic-bezier(.45,0,.55,1) infinite}#load :nth-child(1){background:var(--s1)}#load :nth-child(2){background:var(--s2);animation-delay:.12s}#load :nth-child(3){background:var(--s3);animation-delay:.24s}
+@media(max-width:600px){.acts .lbl{display:none}.acts{width:100%}.acts #add{flex:1}}
+.note{background:var(--up);border-radius:14px;padding:10px 16px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
+@media(max-width:900px){.app{display:block}aside{position:static;height:auto;flex-direction:row;align-items:center;justify-content:space-between;padding:12px 16px}aside>img{width:54px;margin:0}
+.who{margin:0;display:flex;align-items:center;gap:8px}.who label{margin:0;white-space:nowrap}
+nav{position:fixed;bottom:0;inset-inline:0;background:var(--side);grid-template-columns:repeat(6,minmax(0,1fr));z-index:5;padding:6px;border-top:1px solid var(--line)}
+nav button{flex-direction:column;gap:2px;font-size:13px;padding:5px 0;text-align:center;line-height:1.3}main{padding-bottom:110px}h1{font-size:27px}}
+</style>
+<style>
+#login{min-height:100%;display:grid;place-content:center;justify-items:center;gap:26px;padding:24px}#login img{width:150px}#login form{display:grid;gap:14px;width:min(360px,calc(100vw - 48px))}#login label{display:grid;gap:5px;color:var(--mute)}#login input{color:var(--ink)}#lm{max-width:360px;text-align:center;color:var(--ice)}
+.acc{display:flex;gap:6px;margin-top:6px}.acc button{flex:1;font-size:14px;padding:0 4px;color:var(--mute)}.acc button:hover{color:var(--ink)}@media(max-width:900px){.acc{margin:0}.acc button{white-space:nowrap}.who label{display:none}.who select{width:110px}}
+</style>
+<div id="login"><img src="logo.png" alt="إلماح"><form id="lf"><label>الإيميل<input id="le" type="email" dir="ltr" autocomplete="username" required></label><label>الباسورد<input id="lp" type="password" dir="ltr" autocomplete="current-password" required></label><button class="pri" id="lb">دخول</button></form><p id="lm" role="status"></p></div>
+<div class="app" id="app" hidden>
+<aside><img src="logo.png" alt="إلماح">
+<nav id="nav" aria-label="الأقسام"></nav>
+<div class="who"><label for="me" class="sm mute">أنا</label><select id="me"></select><div class="acc"><button id="pwB">الباسورد</button><button id="out">خروج</button></div></div></aside>
+<main>
+<div class="note" id="note" hidden><span id="noteT"></span><button class="sec" id="noteB">اخرج من المثال</button></div>
+<div class="top"><div><h1 id="title">سيستم إلماح</h1><p class="mute" id="sub">بنحمّل شغلكم</p></div><div class="acts"><button class="sec" id="sBtn" data-a="find" aria-label="بحث سريع"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l4 4"/></svg><span class="lbl">بحث سريع</span></button><button class="sec" id="bell" data-a="go" data-v="bell" aria-label="الإشعارات"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 0112 0v5l2 2H4zM10 21h4"/></svg><b hidden></b></button><button class="pri" data-a="newtask" id="add">+ مهمة جديدة</button></div></div>
+<div id="load" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<style>
+.strips{display:grid;gap:10px}.strips button{display:flex;align-items:center;gap:18px;text-align:start;padding:10px 28px;min-height:78px;border-radius:78px 0 78px 0;color:#fff;width:100%;transition:transform .2s}
+.strips button:hover{transform:translateX(-6px)}.strips b{font-size:40px;line-height:1;min-width:52px}.strips span{font-size:18px;font-weight:600}
+.strips>:nth-child(1){background:var(--s1);color:#0b0930}.strips>:nth-child(2){background:var(--s2)}.strips>:nth-child(3){background:var(--s3)}
+.two{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20px;align-items:start}.panel>h2{margin-bottom:12px}
+.row{display:flex;align-items:center;gap:12px;width:100%;text-align:start;padding:10px 8px;border-radius:12px;min-height:56px}button.row:hover{background:var(--up)}
+.row>div{flex:1}.mk{width:26px;height:12px;border-radius:12px 0;flex:none}
+.day{display:grid;grid-template-columns:86px minmax(0,1fr);gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}.day:last-child{border:0}.day.now>:first-child{color:var(--ice);font-weight:600}
+.enter .strips>*{animation:strip .8s cubic-bezier(.16,1,.3,1) backwards}.enter .strips>:nth-child(2){animation-delay:.09s}.enter .strips>:nth-child(3){animation-delay:.18s}
+.enter .panel,.enter .col,.enter .lrow,.enter .kpi{animation:rise .6s cubic-bezier(.16,1,.3,1) backwards}.enter .card,.enter .row,.enter .day{animation:rise .5s cubic-bezier(.16,1,.3,1) .12s backwards}
+.enter :nth-child(2){animation-delay:.07s}.enter :nth-child(3){animation-delay:.14s}.enter :nth-child(4){animation-delay:.2s}.enter :nth-child(5){animation-delay:.25s}.enter :nth-child(n+6){animation-delay:.3s}.enter .bar i{animation:grow .9s cubic-bezier(.16,1,.3,1) .2s backwards}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section id="v-home" hidden></section>
+
+<style>
+.tools{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:18px}.tools>*{flex:1 1 150px}.seg{display:flex;background:var(--card);border-radius:12px;padding:3px;flex:0 1 auto}.seg button{min-height:38px;padding:0 16px;flex:1;white-space:nowrap}.seg [aria-pressed=true]{background:var(--blue);color:#fff}
+.board{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:16px;align-items:start}
+.col{background:var(--side);border-radius:18px;padding:12px;display:grid;gap:10px;min-height:120px;align-content:start}.col.over{outline:2px dashed var(--sky)}
+.col>header{display:flex;align-items:center;gap:10px;padding:4px 4px 2px}.col>header span:last-child{margin-inline-start:auto}
+.card{background:var(--card);border-radius:14px;padding:14px;display:grid;gap:8px}.card[draggable=true]{cursor:grab}
+.card .open{padding:0;min-height:0;text-align:start;border-radius:6px;overflow-wrap:anywhere}.card .open:hover{color:var(--ice)}
+.meta{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:14px;color:var(--mute)}.act{display:flex;gap:8px}.act button{flex:1;font-size:14px;font-weight:500;padding:0 8px}
+.card{transition:background .2s}.card:hover{background:#1a1857}.card.fly{z-index:2;position:relative}.urg{color:var(--red);font-weight:600}
+</style>
+<section id="v-tasks" hidden>
+<div class="tools"><div class="seg" id="tv" role="group" aria-label="طريقة العرض"><button data-a="tv" data-v="board">لوحة</button><button data-a="tv" data-v="list">قايمة</button><button data-a="tv" data-v="cal">تقويم</button></div><div class="seg" id="mine" role="group" aria-label="مهام مين"><button data-a="mine" data-v="0">كل المهام</button><button data-a="mine" data-v="1">مهامي</button></div>
+<select id="fc" aria-label="العميل"></select><select id="fd" aria-label="الميعاد"><option value="">كل المواعيد</option><option value="late">المتأخرة</option><option value="today">تسليم النهارده</option></select>
+<input id="q" type="search" placeholder="دوّر على مهمة" aria-label="دوّر على مهمة"></div>
+<style>
+.lrow{display:grid;grid-template-columns:minmax(0,2.2fr) 1fr 1.2fr 1.1fr;gap:12px;align-items:center;width:100%;text-align:start;background:var(--card);border-radius:14px;padding:12px 18px;margin-bottom:8px}.lrow:hover{background:var(--up)}.pill{display:flex;align-items:center;gap:8px}
+.mon{display:flex;align-items:center;gap:8px;margin-bottom:14px}.mon h2{min-width:150px;text-align:center}.mon button{font-size:20px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}.cal>span{text-align:center;font-size:14px;color:var(--mute)}.cal button{background:var(--side);min-height:104px;padding:8px;text-align:start;display:flex;flex-direction:column;gap:4px;justify-content:flex-start}.cal button:hover{background:var(--up)}.cal .td>b{color:#0b0930;background:var(--ice);border-radius:10px 0;padding:0 9px}.cal [aria-pressed=true]{outline:2px solid var(--sky)}
+.cal b{font-weight:600;align-self:flex-start}.cal i{font-style:normal;font-size:13px;line-height:1.5;background:var(--up);border-radius:6px;padding:1px 6px;width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.cal .n{display:none}
+@media(max-width:760px){.lrow{grid-template-columns:minmax(0,1fr) auto}.cal button{min-height:56px;padding:5px;align-items:center}.cal b{align-self:center}.cal i{display:none}.cal .n{display:block;width:auto;background:var(--blue);padding:0 8px}}
+</style>
+<div class="board" id="board"></div><div id="tlist"></div><div id="tcal"></div></section>
+
+<style>
+.tools>.seg{flex:0 0 auto}.seg button{flex:1 0 auto}#rep .grid{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}.addf{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:18px}.addf>*{flex:1 1 180px}.addf button{flex:0 0 auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}.grid .panel{display:grid;gap:12px;align-content:start}
+.head{display:flex;align-items:center;gap:12px}.head>div{flex:1}.av{width:42px;height:42px;border-radius:14px 0;background:var(--s2);display:grid;place-items:center;font-weight:700;flex:none;color:#fff}
+.bar{height:8px;border-radius:8px;background:var(--bg);overflow:hidden}.bar i{display:block;height:100%;background:var(--s1)}
+</style>
+<section id="v-clients" hidden><form class="addf" id="fClient"><input id="cn" placeholder="اسم العميل" aria-label="اسم العميل" required maxlength="80"><button class="pri">ضيف عميل</button></form><div class="grid" id="clients"></div></section>
+<section id="v-team" hidden><form class="addf" id="fMember"><input id="mn" placeholder="الاسم" aria-label="الاسم" required maxlength="60"><input id="mr" placeholder="الدور (موشن، مونتاج، تصميم)" aria-label="الدور" maxlength="60"><button class="pri">ضيف للفريق</button></form><div class="grid" id="team"></div></section>
+
+<style>
+.chat{display:grid;grid-template-rows:minmax(0,1fr) auto;height:min(68vh,680px);padding:0;overflow:hidden}.log{overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:78%;background:var(--up);padding:9px 15px;border-radius:4px 16px 16px 16px;align-self:flex-start;overflow-wrap:anywhere;white-space:pre-wrap}.msg.me{align-self:flex-end;background:var(--blue);border-radius:16px 4px 16px 16px}.msg small{display:block;font-size:13px;color:var(--ice)}
+.chat form{display:flex;gap:10px;padding:14px;border-top:1px solid var(--line)}.log .mute{margin:auto;text-align:center}
+</style>
+<style>
+.cw{display:grid;grid-template-columns:200px minmax(0,1fr);gap:16px}.chs{display:grid;gap:4px;align-content:start}.chs button{text-align:start;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chs button:hover{background:var(--card)}.chs [aria-pressed=true]{background:var(--up);color:#fff;font-weight:600}
+.chat{grid-template-rows:auto minmax(0,1fr) auto auto}.chat>h2{padding:14px 20px;margin:0;border-bottom:1px solid var(--line)}.msg.in{animation:pop .45s cubic-bezier(.2,1.3,.4,1)}.msg b{color:var(--ice)}#at{display:flex;flex-wrap:wrap;gap:6px;padding:8px 14px 0}#at:empty{display:none}#at button{background:var(--up);min-height:38px}
+@media(max-width:760px){.cw{grid-template-columns:minmax(0,1fr)}.chs{display:flex;overflow-x:auto}.chs button{flex:none}}
+.lg{display:flex;gap:12px;align-items:flex-start;padding:12px 8px;width:100%;text-align:start;border-bottom:1px solid var(--line);border-radius:0}.lg>div{flex:1}.lg:last-child{border:0}.lg.un .mk{background:var(--red)!important}.lg .mk{margin-top:8px}button.lg:hover{background:var(--up)}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}.kpi{border-radius:44px 0;padding:18px 26px;color:#fff}.kpi b{display:block;font-size:38px;line-height:1.1}.kpi:nth-child(1){background:var(--s1);color:#0b0930}.kpi:nth-child(2){background:linear-gradient(90deg,#5f86f2,#4540f0)}.kpi:nth-child(3){background:var(--s3)}
+.rb{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;margin-bottom:14px}.rb .bar{grid-column:1/-1}@media(max-width:600px){.kpi{padding:14px;border-radius:26px 0}.kpi b{font-size:28px}}
+</style>
+<section id="v-chat" hidden><div class="cw"><div class="chs" id="chs" role="group" aria-label="القنوات"></div><div class="panel chat"><h2 id="chT"></h2><div class="log" id="log" aria-live="polite"></div><div id="at"></div><form id="fMsg"><input id="mt" placeholder="اكتب رسالة، و@ عشان تنادي حد" aria-label="رسالة" autocomplete="off" maxlength="2000"><button class="pri">ابعت</button></form></div></div></section>
+<section id="v-report" hidden><div class="tools"><div class="mon" style="margin:0;flex:0 1 auto"><button class="sec" data-a="rm" data-v="-1" aria-label="الشهر اللي فات">→</button><h2 id="rT"></h2><button class="sec" data-a="rm" data-v="1" aria-label="الشهر اللي بعده">←</button></div><select id="rc" aria-label="العميل"></select><button class="sec" id="rCopy" style="flex:0 1 auto">انسخ التقرير</button></div><div id="rep"></div></section>
+<section id="v-bell" hidden><div class="tools"><div class="seg" id="bs" role="group" aria-label="العرض"><button data-a="bs" data-v="1">ليا أنا</button><button data-a="bs" data-v="0">نشاط الفريق</button></div></div><div class="panel" id="bl"></div></section>
+</main></div>
+
+<style>
+dialog{border:0;border-radius:22px;background:var(--card);color:var(--ink);width:min(600px,calc(100vw - 24px));max-height:92vh;padding:22px;overflow-y:auto}dialog::backdrop{background:#04031acc}
+dialog[open]{animation:pop .42s cubic-bezier(.2,1.25,.35,1)}#toast{animation:pop .4s cubic-bezier(.2,1.25,.35,1)}
+#dK{padding:14px;margin-top:9vh}#kr{display:grid;gap:2px;margin-top:10px;max-height:56vh;overflow-y:auto}#kr button{text-align:start;display:flex;justify-content:space-between;gap:12px;align-items:center}#kr button:hover,#kr .on{background:var(--up)}
+#yay{position:fixed;inset:0;z-index:30;pointer-events:none;display:grid;place-content:center;gap:14px;overflow:hidden}#yay i{width:min(420px,70vw);height:84px;border-radius:84px 0;animation:sweep 1.25s cubic-bezier(.7,0,.25,1) both;display:grid;place-items:center;font:700 30px Plex,sans-serif}#yay :nth-child(1){background:var(--s1)}#yay :nth-child(2){background:linear-gradient(90deg,#5f86f2,#4540f0);animation-delay:.07s}#yay :nth-child(3){background:var(--s3);animation-delay:.14s}
+dialog form{display:grid;gap:14px}.f2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}dialog label{display:grid;gap:5px;font-size:14px;color:var(--mute)}dialog label>*{color:var(--ink);font-size:16px}
+.chk{display:flex!important;align-items:center;gap:10px!important;min-height:44px}.chk input{width:20px;min-height:20px;accent-color:var(--sky)}.end{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.end .red{margin-inline-start:auto}
+.cm{border-top:1px solid var(--line);margin-top:18px;padding-top:16px;display:grid;gap:10px}.cm form{display:flex}.cm p{background:var(--up);border-radius:12px;padding:8px 14px;overflow-wrap:anywhere}.cm small{display:block;color:var(--ice);font-size:13px}
+#toast{position:fixed;bottom:26px;inset-inline:16px;margin:auto;width:fit-content;max-width:calc(100vw - 32px);background:#fff;color:#0b0930;border-radius:14px;padding:6px 18px;display:flex;align-items:center;gap:12px;min-height:48px;z-index:20;font-weight:500}#toast button{color:#351be9;font-weight:700}
+@media(max-width:900px){#toast{bottom:92px}}
+</style>
+<dialog id="dT" aria-labelledby="dTh"><form id="fTask"><h2 id="dTh">مهمة جديدة</h2>
+<label>المطلوب<input id="t-title" required maxlength="160" placeholder="مثلًا: ريل 30 ثانية للمنتج الجديد"></label>
+<div class="f2"><label>العميل<select id="t-client"></select></label><label>مسؤول عنها<select id="t-who"></select></label>
+<label>نوع الشغل<select id="t-type"></select></label><label>ميعاد التسليم<input id="t-due" type="date"></label></div>
+<label>تفاصيل<textarea id="t-note" rows="3" maxlength="4000"></textarea></label>
+<label>لينك الملفات أو التسليم<input id="t-link" type="url" dir="ltr" placeholder="https://"></label><a id="t-open" class="sm" target="_blank" rel="noopener" style="color:var(--sky)" hidden>افتح اللينك</a>
+<div class="f2"><label>المرحلة<select id="t-st"></select></label><label class="chk"><input id="t-urg" type="checkbox"><span>عاجلة</span></label></div>
+<div class="end"><button class="pri">حفظ</button><button type="button" class="sec" data-a="close">إلغاء</button><button type="button" class="red" id="t-del">حذف</button></div></form>
+<div class="cm" id="cm"><h3>ملاحظات وتعديلات</h3><div id="cml" style="display:grid;gap:8px"></div><form id="fCm"><input id="ct" placeholder="اكتب ملاحظة" aria-label="ملاحظة" maxlength="2000" autocomplete="off"><button class="sec">ضيف</button></form></div></dialog>
+<dialog id="dE" aria-labelledby="dEh"><form id="fEdit"><h2 id="dEh"></h2><label>الاسم<input id="e-name" required maxlength="80"></label><label id="e-rl">الدور<input id="e-role" maxlength="60"></label><label id="e-sl">الحالة<select id="e-st"><option value="on">نشط</option><option value="hold">متوقف مؤقتًا</option><option value="off">انتهى</option></select></label>
+<div class="end"><button class="pri">حفظ</button><button type="button" class="sec" data-a="close">إلغاء</button><button type="button" class="red" id="e-del">حذف</button></div></form></dialog>
+<dialog id="dK" aria-label="بحث سريع"><input id="k" type="search" placeholder="اكتب اسم مهمة أو عميل أو قسم" aria-label="بحث سريع" autocomplete="off"><div id="kr"></div></dialog>
+<dialog id="dP" aria-label="تغيير الباسورد"><form id="pwF"><h2>غيّر الباسورد</h2><label>الباسورد الجديد<input id="pw" type="password" dir="ltr" autocomplete="new-password" minlength="8" required></label><p id="pwM" class="sm red" role="status"></p><div class="end"><button class="pri">حفظ</button><button type="button" class="sec" id="pwX">إلغاء</button></div></form></dialog>
+<div id="toast" role="status" hidden><span></span><button>تراجع</button></div>
+
+
+<script src="config.js"></script>
+<script src="supabase.js"></script>
+<script src="start.js"></script>
+</body>
+</html>
