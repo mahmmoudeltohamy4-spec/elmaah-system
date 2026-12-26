@@ -2,9 +2,16 @@
 {
 const $=i=>document.getElementById(i),box=$('login'),say=t=>{$('lm').textContent=t}
 const good=/^https:\/\/\S+/.test(ELMAAH.url)&&/^(sb_publishable_|eyJ)/.test(ELMAAH.key)
-let started=false,mode=0,wait,me={},uid
+let started=false,mode=0,wait,me={},uid,card
+// الوقت من السيرفر، عشان ساعة أي جهاز غلط متلخبطش الرسايل والمواعيد
+async function clock(){try{
+  const R=Date,t0=R.now(),r=await fetch('config.js?t='+Math.random(),{method:'HEAD',cache:'no-store',signal:AbortSignal.timeout?.(5000)}),t1=R.now(),d=R.parse(r.headers.get('date'));if(!d)return
+  const off=d+500-(t0+t1)/2;if(Math.abs(off)>30000)window.Date=class extends R{constructor(...a){a.length?super(...a):super(R.now()+off)}static now(){return R.now()+off}}
+  if(+localStorage.getItem('elmaah-seen')>Date.now()+60000)localStorage.setItem('elmaah-seen',0)}catch{}}
 if(!good){say(/^sb_secret_/.test(ELMAAH.key)?'ده مفتاح سري. امسحه من config.js فورًا واعمل غيره، وحط اللي بيبدأ بـ sb_publishable_':'السيستم لسه مش متوصل. حط بيانات Supabase في ملف config.js');$('lf').hidden=true}
-else{
+else init()
+async function init(){
+await clock()
 const url=ELMAAH.url.trim().replace(/\/+(rest\/v1\/?)?$/,''),sb=supabase.createClient(url,ELMAAH.key.trim())
 const subs=new Set(),bad=e=>({code:e?.code==='42501'?'invalid_argument':'unavailable',message:e?.message||''})
 const snap=(col,rows)=>({docs:rows.map(r=>({id:r.path.slice(col.length+1),exists:true,data:()=>r.data,metadata:{fromCache:false}})),metadata:{fromCache:false}})
@@ -25,7 +32,7 @@ function open(){
   if(started)return;started=true;box.hidden=true;$('app').hidden=false
   sb.channel('elmaah').on('postgres_changes',{event:'*',schema:'public',table:'docs'},p=>{const path=(p.new?.path||p.old?.path||'');all(path.slice(0,path.lastIndexOf('/'))||null)}).subscribe(s=>{if(s==='SUBSCRIBED')all()})
   setInterval(()=>document.hidden||all(),30000);document.addEventListener('visibilitychange',()=>document.hidden||all())
-  const a=document.createElement('script');a.src='app.js';document.body.append(a)}
+  const a=document.createElement('script');a.src='app.js?v=3';document.body.append(a)}
 const tab=n=>{mode=n;document.querySelectorAll('#lt button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.l===n));$('lnl').hidden=!n;$('ln').required=!!n;$('lp').minLength=n?8:0;$('lp').autocomplete=n?'new-password':'current-password';$('lb').textContent=n?'اعمل حساب':'دخول';say('')}
 $('lt').onclick=e=>{const b=e.target.closest('button');if(b)tab(+b.dataset.l)}
 const form=on=>{$('lf').hidden=$('lt').hidden=!on;$('lo').hidden=on}
@@ -34,26 +41,47 @@ async function enter(){
   clearTimeout(wait);const{data,error}=await sb.rpc('request_access')
   if(error){form(false);say(error.code==='PGRST202'?'فاضل خطوة: شغّل setup.sql في Supabase، وبعدها حدّث الصفحة':'مش قادرين نوصل للسيستم. راجع النت، واتأكد إن مشروع Supabase مش متوقف');return}
   me=data;if(!data.ok){form(false);say('حسابك اتعمل، ومستني موافقة المسؤول. الصفحة هتفتح لوحدها أول ما يوافق.');wait=setTimeout(enter,10000);return}
-  uid=(await sb.auth.getSession()).data.session?.user.id;await link();open();if(me.admin)admin()
-  setInterval(async()=>{const r=await sb.rpc('request_access');if(r.data&&!r.data.ok)location.reload()},60000)}
-// يربط الحساب باسمه في صفحة الفريق
-const norm=t=>String(t||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/\s+/g,' ').trim()
-async function link(){try{
-  const{data}=await sb.from('docs').select('path,data').eq('col','members');if(!data)return
-  let m=data.find(x=>x.data.uid===uid);const n=norm(me.name)
-  if(!m&&n){const free=data.filter(x=>!x.data.uid),same=free.filter(x=>norm(x.data.name)===n),near=free.filter(x=>{const a=norm(x.data.name);return a.startsWith(n+' ')||n.startsWith(a+' ')});m=same.length===1?same[0]:!same.length&&near.length===1?near[0]:null
-    if(m)await sb.rpc('merge_doc',{p:m.path,patch:{uid}});else{m={path:'members/'+uid};await sb.from('docs').upsert({path:m.path,col:'members',data:{name:me.name,role:'',at:Date.now(),uid}})}}
-  if(m)localStorage.setItem('elmaah-me',m.path.slice(8))}catch{}}
+  uid=(await sb.auth.getSession()).data.session?.user.id;if(!await link())return;open();$('me').disabled=true;if(me.admin){admin();tidy()}
+  setInterval(async()=>{const r=await sb.rpc('request_access');if(r.data&&!r.data.ok)return location.reload();const m=(await cards())?.find(x=>x.data.uid===uid);if(m&&m.path!==card)location.reload()},60000)}
+// كل حساب مربوط بكارت واحد من صفحة الفريق، ومفيش كروت بتتعمل لوحدها
+const norm=t=>String(t||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/\s+/g,' ').trim(),OWNER='members/my56keequk9x8v'
+const cards=async()=>(await sb.from('docs').select('path,data').eq('col','members')).data
+const patch=(p,x)=>sb.rpc('merge_doc',{p,patch:x})
+async function link(){
+  const L=await cards();if(!L){form(false);say('مش قادرين نوصل للسيستم. راجع النت وحدّث الصفحة');return false}
+  let m=L.find(x=>x.data.uid===uid);const n=norm(me.name),free=L.filter(x=>!x.data.uid)
+  if(!m){const same=free.filter(x=>n&&norm(x.data.name)===n);m=me.admin?free.find(x=>x.path===OWNER):same.length===1?same[0]:null;if(m)await patch(m.path,{uid})}
+  if(!m){pick(free);return false}
+  card=m.path;try{localStorage.setItem('elmaah-me',card.slice(8))}catch{}return true}
+function pick(free){
+  form(false);say(free.length?'أهلًا بيك. اختار اسمك مرة واحدة بس':'لسه ملكش كارت في الفريق. كلّم المسؤول يضيف اسمك، وبعدها حدّث الصفحة');document.getElementById('pk')?.remove();if(!free.length)return
+  const f=document.createElement('form'),s=document.createElement('select'),b=document.createElement('button'),p=document.createElement('p');f.id='pk';s.required=true;s.setAttribute('aria-label','اسمك');s.add(new Option('اختار اسمك',''))
+  free.sort((x,y)=>String(x.data.name).localeCompare(y.data.name,'ar')).forEach(x=>s.add(new Option(x.data.name+(x.data.role?' - '+x.data.role:''),x.path)))
+  b.className='pri';b.textContent='ده أنا';p.className='sm mute';p.textContent='مش لاقي اسمك؟ كلّم المسؤول يضيفه.';f.append(s,b,p);$('lm').after(f)
+  f.onsubmit=async e=>{e.preventDefault();b.disabled=true;const c=(await cards())?.find(x=>x.path===s.value);if(c&&!c.data.uid)await patch(c.path,{uid});f.remove();say('');enter()}}
+// ينقل كل اللي اتكتب باسم كارت لكارت تاني
+async function moveRefs(from,to){for(const col of['chat','log','tasks']){const{data}=await sb.from('docs').select('path,data').eq('col',col);for(const r of data||[]){const x={};if(r.data.who===from)x.who=to;if(r.data.by===from)x.by=to;if(r.data.as===from)x.as=to;if(r.data.to?.includes?.(from))x.to=r.data.to.map(i=>i===from?to:i);if(Object.keys(x).length)await patch(r.path,x)}}}
+async function relink(user,path){const L=await cards(),old=L.find(x=>x.data.uid===user),to=L.find(x=>x.path===path);if(!to||to.data.uid)return
+  if(old){await patch(old.path,{uid:null});if(old.path==='members/'+user){await moveRefs(user,path.slice(8));await sb.from('docs').delete().eq('path',old.path)}}
+  await patch(path,{uid:user});all(null)}
+// تصليح مرة واحدة: رسايل محمود اللي طلعت باسم عباس، وأي وقت اتسجل من ساعة غلط
+async function tidy(){try{if(localStorage.getItem('elmaah-fix1'))return
+  const L=await cards(),ab=L?.find(x=>x.path==='members/my56otz586sz0d');if(ab&&!ab.data.uid&&card===OWNER){const{data}=await sb.from('docs').select('path,data').in('col',['chat','log']);for(const r of data||[])if(r.data.who===ab.path.slice(8))await patch(r.path,{who:OWNER.slice(8)})}
+  const{data}=await sb.from('docs').select('path,data,created_at').in('col',['chat','log','tasks','members']);const now=Date.now()
+  for(const r of data||[]){const c=Date.parse(r.created_at),x={};if(r.data.at>c+600000&&c<now+60000)x.at=c;if(r.data.doneAt>now+600000)x.doneAt=now;if(Object.keys(x).length)await patch(r.path,x)}
+  localStorage.setItem('elmaah-fix1','1');all(null)}catch{}}
 // طلبات الدخول، للمسؤول بس
 function admin(){
   const top=document.createElement('div'),ppl=document.createElement('div');top.className=ppl.className='panel';ppl.id='ppl';top.hidden=true
   $('note').after(top);$('v-team').append(ppl);let last=''
   const row=(x,bs)=>{const r=document.createElement('div'),t=document.createElement('div'),b=document.createElement('b'),e=document.createElement('div');r.className='rq';b.textContent=x.name||x.email;e.textContent=x.email;e.className='sm mute';t.append(b,e);r.append(t)
-    for(const[l,c,ok,sure]of bs){const k=document.createElement('button');k.textContent=l;k.className=c;k.onclick=async()=>{if(sure&&!k.dataset.y){k.dataset.y=1;k.textContent='متأكد؟';setTimeout(()=>{k.textContent=l;delete k.dataset.y},4000);return}k.disabled=true;await sb.rpc('set_access',{p_user:x.user_id,p_ok:ok});last='';draw()};r.append(k)}return r}
+    for(const[l,c,ok,sure]of bs){const k=document.createElement('button');k.textContent=l;k.className=c;k.onclick=async()=>{if(sure&&!k.dataset.y){k.dataset.y=1;k.textContent='متأكد؟';setTimeout(()=>{k.textContent=l;delete k.dataset.y},4000);return}k.disabled=true;if(!ok){const c=(await cards())?.find(m=>m.data.uid===x.user_id);if(c)await patch(c.path,{uid:null})}await sb.rpc('set_access',{p_user:x.user_id,p_ok:ok});last='';draw()};r.append(k)}return r}
   const head=t=>{const h=document.createElement('h2');h.textContent=t;return h}
-  async function draw(){const{data}=await sb.from('access').select('user_id,email,name,ok,admin').order('created_at');if(!data)return;const k=JSON.stringify(data);if(k===last)return;last=k
+  async function draw(){if(ppl.contains(document.activeElement)&&document.activeElement.tagName==='SELECT')return;const[{data},L]=await Promise.all([sb.from('access').select('user_id,email,name,ok,admin').order('created_at'),cards()]);if(!data||!L)return;const k=JSON.stringify([data,L.map(x=>[x.path,x.data.name,x.data.uid])]);if(k===last)return;last=k
     const p=data.filter(x=>!x.ok);top.hidden=!p.length;top.replaceChildren(head('طلبات دخول جديدة'),...p.map(x=>row(x,[['موافقة','pri',true],['رفض','sec',false]])))
-    ppl.replaceChildren(head('مين يقدر يدخل السيستم'),...data.filter(x=>x.ok).map(x=>row(x,x.admin?[]:[['إلغاء الدخول','sec',false,true]])))}
+    ppl.replaceChildren(head('مين يقدر يدخل السيستم'),...data.filter(x=>x.ok).map(x=>{const r=row(x,x.admin?[]:[['إلغاء الدخول','sec',false,true]]),c=L.find(m=>m.data.uid===x.user_id),s=document.createElement('select');s.setAttribute('aria-label','كارت '+(x.name||x.email));s.style.width='190px'
+      if(c)s.add(new Option(c.data.name,c.path));else s.add(new Option('لسه مختارش اسمه',''));L.filter(m=>!m.data.uid).forEach(m=>s.add(new Option(m.data.name,m.path)))
+      s.onchange=async()=>{const v=s.value;s.disabled=true;s.blur();await relink(x.user_id,v);if(x.admin)return location.reload();last='';draw()};r.children[0].after(s);return r}))}
   draw();setInterval(()=>document.hidden||draw(),15000)}
 $('lf').onsubmit=async e=>{e.preventDefault();$('lb').disabled=true;say('')
   const email=$('le').value.trim(),password=$('lp').value,name=$('ln').value.trim()
